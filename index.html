@@ -663,7 +663,7 @@ document.addEventListener('click', function(e){
   var hosp = nameEl ? nameEl.textContent.trim() : '공통';
   var href = a.getAttribute('href') || '';
   var action = href.indexOf('tel:') === 0 ? 'call_click'
-             : (href.indexOf('inpock') > -1) ? 'detail_click'
+             : (href.indexOf('inpock') > -1 || href.indexOf('healingoasis') > -1) ? 'detail_click'
              : href.indexOf('naver') > -1 ? 'place_click'
              : 'nav_click';
   gtag('event', action, { hospital: hosp, link_label: a.textContent.trim(), link_url: href });
