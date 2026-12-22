@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow,noarchive">
+<meta name="referrer" content="no-referrer">
+<title>자료실</title>
+<link rel="icon" href="/favicon.ico">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Serif+KR:wght@500;700&display=swap">
+<style id="gate-css">
+  :root{--g-bg:#F5F7FA;--g-card:#FFFFFF;--g-ink:#1C2633;--g-sub:#5F6B7A;--g-line:#C3CFDC;--g-eave:#2F5E8E;--g-brand:#24507D;--g-err:#8A3B2E}
+  @media (prefers-color-scheme: dark){:root{--g-bg:#121821;--g-card:#1A222D;--g-ink:#E6EBF1;--g-sub:#9AA6B4;--g-line:#3A4757;--g-eave:#7FA6D1;--g-brand:#8FB3D9;--g-err:#F0B3A6;color-scheme:dark}}
+  html,body{height:100%;margin:0}
+  body{background:var(--g-bg);color:var(--g-ink);font-family:'Pretendard','Apple SD Gothic Neo','Noto Sans KR','Malgun Gothic',system-ui,sans-serif;font-size:16px;line-height:1.7}
+  #gate{min-height:100%;display:grid;place-items:center;padding:24px max(16px,env(safe-area-inset-right,0px)) 24px max(16px,env(safe-area-inset-left,0px));box-sizing:border-box}
+  #gate form{width:100%;max-width:360px;text-align:center}
+  #gate svg{width:84px;height:auto;color:var(--g-eave)}
+  #gate h1{font-family:'Noto Serif KR','Nanum Myeongjo',serif;font-size:22px;margin:14px 0 4px}
+  #gate p{margin:0 0 20px;color:var(--g-sub);font-size:14.5px}
+  #gate input{width:100%;height:48px;box-sizing:border-box;padding:0 14px;border:1px solid var(--g-line);border-radius:8px;background:var(--g-card);color:var(--g-ink);font:inherit;text-align:center}
+  #gate button{width:100%;height:48px;margin-top:10px;border:0;border-radius:8px;background:var(--g-brand);color:var(--g-bg);font:inherit;font-weight:700;cursor:pointer}
+  #gate button[disabled]{opacity:.6;cursor:default}
+  #gate :focus-visible{outline:2px solid var(--g-eave);outline-offset:2px}
+  #gate-msg{min-height:1.7em;margin-top:12px;font-size:14px;color:var(--g-err)}
+</style>
+</head>
+<body>
+<div id="gate">
+  <form id="gate-form" autocomplete="on">
+    <input type="text" name="username" value="자료실" autocomplete="username" readonly hidden>
+    <svg viewBox="0 20 100 36" aria-hidden="true"><path d="M4 42Q10 46 21 42.5C33 37.5 40 28 50 28C60 28 67 37.5 79 42.5Q90 46 96 42" fill="none" stroke="currentColor" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/><path d="M18 51.5C33 48 41 43 50 43C59 43 67 48 82 51.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+    <h1>자료실</h1>
+    <p>비밀번호를 넣으면 열립니다.</p>
+    <input id="gate-pw" type="password" aria-label="비밀번호" autocomplete="current-password" autofocus>
+    <button id="gate-btn" type="submit">열기</button>
+    <div id="gate-msg" role="status" aria-live="polite"></div>
+  </form>
+</div>
+<script>
+(function(){
+  var ITER = 600000, FILE = 'data.enc?v=f40f0f1be7', KEY = 'eodi-room-pw';
+  var form = document.getElementById('gate-form'), pw = document.getElementById('gate-pw'), btn = document.getElementById('gate-btn'), msg = document.getElementById('gate-msg');
+  var blob = null;
+  function load(){ return blob ? Promise.resolve(blob) : fetch(FILE, {cache:'no-store'}).then(function(r){ if(!r.ok) throw new Error('net'); return r.arrayBuffer(); }).then(function(b){ blob = new Uint8Array(b); return blob; }); }
+  /*DECRYPT-START*/
+  function decrypt(bytes, password, iter, subtle){
+    var enc = new TextEncoder();
+    return subtle.importKey('raw', enc.encode(password), 'PBKDF2', false, ['deriveKey']).then(function(base){
+      return subtle.deriveKey({name:'PBKDF2', salt:bytes.slice(0,16), iterations:iter, hash:'SHA-256'}, base, {name:'AES-GCM', length:256}, false, ['decrypt']);
+    }).then(function(key){
+      return subtle.decrypt({name:'AES-GCM', iv:bytes.slice(16,28)}, key, bytes.slice(28));
+    }).then(function(buf){ return JSON.parse(new TextDecoder().decode(buf)); });
+  }
+  /*DECRYPT-END*/
+  function open(password, quiet){
+    btn.disabled = true; msg.textContent = quiet ? '' : '여는 중입니다.';
+    return load().then(function(bytes){ return decrypt(bytes, password, ITER, crypto.subtle); }).then(function(p){
+      try{ sessionStorage.setItem(KEY, password); }catch(e){}
+      document.getElementById('gate').remove(); document.getElementById('gate-css').remove();
+      document.title = p.title;
+      var st = document.createElement('style'); st.textContent = p.css; document.head.appendChild(st);
+      document.body.insertAdjacentHTML('afterbegin', p.body);
+      var chain = Promise.resolve();
+      p.libs.forEach(function(src){ chain = chain.then(function(){ return new Promise(function(ok, no){ var s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = no; document.head.appendChild(s); }); }); });
+      return chain.then(function(){ window.__DOCS = p.docs; (new Function(p.js))(); });
+    }).catch(function(e){
+      btn.disabled = false;
+      try{ sessionStorage.removeItem(KEY); }catch(x){}
+      if(!document.getElementById('gate')) return;
+      msg.textContent = quiet ? '' : (e && e.message==='net' ? '자료를 불러오지 못했습니다. 잠시 뒤 다시 해 주세요.' : '비밀번호가 맞지 않습니다.');
+      pw.select();
+    });
+  }
+  form.addEventListener('submit', function(e){ e.preventDefault(); if(pw.value) open(pw.value, false); });
+  var saved = null; try{ saved = sessionStorage.getItem(KEY); }catch(e){}
+  if(saved) open(saved, true);
+})();
+</script>
+</body>
+</html>
